@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>骰子吹牛 - 多人在线对战</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 2.5rem;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 900px;
+            width: 100%;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            color: #667eea;
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .screen {
+            display: none;
+        }
+
+        .screen.active {
+            display: block;
+        }
+
+        .input-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .input-group label {
+            display: block;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 0.5rem;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 12px;
+            font-size: 1rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            outline: none;
+        }
+
+        .input-group input:focus {
+            border-color: #667eea;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 15px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-bottom: 10px;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #4caf50 0%, #45a049 100%);
+            color: white;
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #f44336 0%, #e53935 100%);
+            color: white;
+        }
+
+        .btn-info {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+        }
+
+        .room-code-display {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 1.5rem;
+            border-radius: 12px;
+            text-align: center;
+            margin: 1.5rem 0;
+            color: white;
+        }
+
+        .room-code-display .code {
+            font-size: 2rem;
+            font-weight: bold;
+            letter-spacing: 5px;
+            font-family: 'Courier New', monospace;
+            margin: 1rem 0;
+        }
+
+        .players-list {
+            margin: 1.5rem 0;
+        }
+
+        .player-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 1rem;
+            margin-bottom: 0.5rem;
+            background: #f8f9fa;
+            border-radius: 10px;
+            align-items: center;
+        }
+
+        .player-item.ready {
+            background: #e8f5e9;
+            border-left: 4px solid #4caf50;
+        }
+
+        .player-item.active {
+            background: #fff3e0;
+            border-left: 4px solid #ff9800;
+        }
+
+        .dice-container {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            margin: 2rem 0;
+            flex-wrap: wrap;
+        }
+
+        .dice {
+            width: 80px;
+            height: 80px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .dice.wild {
+            background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+            animation: wildPulse 2s ease-in-out infinite;
+        }
+
+        @keyframes wildPulse {
+            0%, 100% {
+                box-shadow: 0 4px 15px rgba(255, 215, 0, 0.5);
+            }
+            50% {
+                box-shadow: 0 4px 25px rgba(255, 215, 0, 0.8);
+            }
+        }
+
+        .dice-face {
+            display: grid;
+            grid-template-areas: 
+                "a . b"
+                "c d e"
+                "f . g";
+            gap: 8px;
+            padding: 10px;
+        }
+
+        .dice-dot {
+            width: 12px;
+            height: 12px;
+            background: #333;
+            border-radius: 50%;
+        }
+
+        .dice.wild .dice-dot {
+            background: #d32f2f;
+        }
+
+        .wild-tag {
+            position: absolute;
+            bottom: -25px;
+            background: #f44336;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 8px;
+            font-size: 0.7rem;
+            font-weight: bold;
+        }
+
+        .current-bid {
+            background: #e8f4ff;
+            padding: 1.5rem;
+            border-radius: 12px;
+            text-align: center;
+            margin: 1.5rem 0;
+            border: 2px solid #667eea;
+        }
+
+        .current-bid strong {
+            color: #667eea;
+            font-size: 1.3rem;
+        }
+
+        .game-controls {
+            display: flex;
+            gap: 1rem;
+            margin-top: 2rem;
+        }
+
+        .bid-panel {
+            background: #f8f9fa;
+            padding: 1.5rem;
+            border-radius: 12px;
+            margin: 1.5rem 0;
+        }
+
+        .bid-inputs {
+            display: flex;
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+
+        .bid-inputs input {
+            flex: 1;
+            padding: 10px;
+            font-size: 1rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .alert {
+            padding: 1rem;
+            border-radius: 10px;
+            margin: 1rem 0;
+            text-align: center;
+        }
+
+        .alert-info {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+
+        .alert-success {
+            background: #e8f5e9;
+            color: #388e3c;
+        }
+
+        .alert-warning {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .alert-danger {
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        .turn-indicator {
+            text-align: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            padding: 1rem;
+            margin: 1rem 0;
+            border-radius: 10px;
+        }
+
+        .my-turn {
+            background: #e8f5e9;
+            color: #4caf50;
+            animation: glow 1.5s ease-in-out infinite;
+        }
+
+        @keyframes glow {
+            0%, 100% { box-shadow: 0 0 5px #4caf50; }
+            50% { box-shadow: 0 0 20px #4caf50; }
+        }
+
+        .waiting-turn {
+            background: #fff3cd;
+            color: #f57c00;
+        }
+
+        .reroll-notice {
+            background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%);
+            color: white;
+            padding: 1.5rem;
+            border-radius: 12px;
+            text-align: center;
+            margin: 1rem 0;
+            animation: shake 0.5s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        .straight-badge {
+            display: inline-block;
+            background: #ffd700;
+            color: #d32f2f;
+            padding: 0.3rem 0.8rem;
+            border-radius: 20px;
+            font-weight: bold;
+            margin: 0.5rem;
+        }
+
+        .result-panel {
+            background: white;
+            padding: 2rem;
+            border-radius: 15px;
+            margin: 2rem 0;
+            border: 3px solid #4caf50;
+        }
+
+        .result-panel.loser {
+            border-color: #f44336;
+        }
+
+        .connection-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 0.8rem 1.2rem;
+            border-radius: 20px;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            z-index: 1000;
+        }
+
+        .status-connected {
+            background: #4caf50;
+            color: white;
+        }
+
+        .status-connecting {
+            background: #ff9800;
+            color: white;
+        }
+
+        .status-disconnected {
+            background: #f44336;
+            color: white;
+        }
+
+        .copy-btn {
+            background: white;
+            color: #667eea;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            margin-top: 1rem;
+        }
+
+        .copy-btn:hover {
+            background: #f0f0f0;
+        }
+    </style>
+</head>
+<body>
+    <div id="connectionStatus" class="connection-status status-connecting">正在连接...</div>
+
+    <div class="container">
+        <!-- 主菜单 -->
+        <div id="menuScreen" class="screen active">
+            <h1>🎲 骰子吹牛（在线版）🎲</h1>
+            <div class="alert alert-info">
+                ✨ 真正的在线多人对战！分享房间号给朋友一起玩！
+            </div>
+            <div class="input-group">
+                <label>输入你的名字</label>
+                <input type="text" id="playerNameInput" placeholder="请输入昵称">
+            </div>
+            <button class="btn btn-primary" onclick="createRoom()">创建房间</button>
+            <div style="text-align: center; margin: 20px 0; color: #999;">或</div>
+            <div class="input-group">
+                <label>输入房间号</label>
+                <input type="text" id="roomIdInput" placeholder="输入6位房间号" maxlength="6">
+            </div>
+            <button class="btn btn-secondary" onclick="joinRoom()">加入房间</button>
+            <button class="btn btn-info" onclick="showRules()">📖 查看游戏规则</button>
+        </div>
+
+        <!-- 规则说明（与之前相同，省略） -->
+        <div id="rulesScreen" class="screen">
+            <h1>🎲 游戏规则 🎲</h1>
+            <div style="background: #fffbf0; padding: 1.5rem; border-radius: 12px; border: 2px dashed #ffc107;">
+                <h3 style="color: #f57c00; margin-top: 0;">📜 游戏目标</h3>
+                <p style="line-height: 1.8;">通过叫注和挑战其他玩家，考验你的判断力和运气！</p>
+                
+                <h3 style="color: #f57c00; margin-top: 1.5rem;">🎮 游戏流程</h3>
+                <ul style="line-height: 1.8; padding-left: 1.5rem;">
+                    <li>所有玩家同时摇骰子，每人5个骰子</li>
+                    <li>骰子结果只有自己能看到</li>
+                    <li>轮流叫注（例如："3个5"）</li>
+                    <li>每次叫注必须比上一次更大</li>
+                    <li>如果不相信对方，可以发起挑战</li>
+                </ul>
+
+                <h3 style="color: #f57c00; margin-top: 1.5rem;">⭐ 特殊规则</h3>
+                <p style="background: white; padding: 1rem; border-radius: 8px; margin-top: 0.5rem;">
+                    <strong>1. 骰子中的 1 可以当作任何点数！</strong>
+                </p>
+                <p style="background: white; padding: 1rem; border-radius: 8px; margin-top: 0.5rem;">
+                    <strong>2. 顺子可以重摇！</strong><br>
+                    如果摇到12345或23456，可以选择重新摇骰子
+                </p>
+
+                <h3 style="color: #f57c00; margin-top: 1.5rem;">📊 叫注规则</h3>
+                <ul style="line-height: 1.8; padding-left: 1.5rem;">
+                    <li>最少叫3个，最多叫15个</li>
+                    <li>数量更多或点数更大都算更大</li>
+                </ul>
+            </div>
+            <button class="btn btn-primary" onclick="hideRules()">返回</button>
+        </div>
+
+        <!-- 等待大厅 -->
+        <div id="lobbyScreen" class="screen">
+            <h1>游戏大厅</h1>
+            <div class="room-code-display">
+                <div>房间号</div>
+                <div class="code" id="roomCodeDisplay"></div>
+                <button class="copy-btn" onclick="copyRoomCode()">📋 复制房间号</button>
+                <div style="margin-top: 1rem; font-size: 0.9rem; opacity: 0.9;">
+                    分享这个房间号给朋友，让他们加入游戏！
+                </div>
+            </div>
+
+            <div class="players-list">
+                <h3>玩家列表 (<span id="playerCount">0</span>/6)</h3>
+                <div id="lobbyPlayersList"></div>
+            </div>
+
+            <div class="alert alert-info">
+                至少需要2名玩家才能开始游戏
+            </div>
+
+            <button class="btn btn-secondary" id="readyBtn" onclick="toggleReady()">准备</button>
+            <div id="startGameBtn" style="display: none;">
+                <div class="alert alert-success">所有玩家已准备！</div>
+                <button class="btn btn-primary" onclick="startGame()">开始游戏</button>
+            </div>
+        </div>
+
+        <!-- 游戏界面 -->
+        <div id="gameScreen" class="screen">
+            <h1>骰子吹牛</h1>
+            
+            <div id="turnIndicator" class="turn-indicator"></div>
+
+            <div class="players-list">
+                <h3>玩家列表</h3>
+                <div id="gamePlayersList"></div>
+            </div>
+
+            <div>
+                <h3 style="text-align: center; color: #333;">你的骰子</h3>
+                <div id="rerollNotice"></div>
+                <div id="myDice" class="dice-container"></div>
+                <div id="rerollButton" style="text-align: center; margin-top: 1rem; display: none;">
+                    <button class="btn btn-danger" onclick="rerollMyDice()">🎲 重新摇骰子</button>
+                    <button class="btn" style="background: #e0e0e0; color: #333;" onclick="keepDice()">保持当前骰子</button>
+                </div>
+            </div>
+
+            <div id="currentBidDisplay"></div>
+
+            <div id="gameControls" class="game-controls" style="display: none;">
+                <button class="btn btn-secondary" style="flex: 1;" onclick="showBidPanel()">📢 叫注</button>
+                <button class="btn btn-danger" style="flex: 1;" onclick="challenge()" id="challengeBtn">⚔️ 挑战</button>
+            </div>
+
+            <div id="bidPanel" class="bid-panel" style="display: none;">
+                <h3>选择你的叫注</h3>
+                <div id="currentBidInfo" style="margin-bottom: 1rem; color: #666; text-align: center;"></div>
+                <div class="bid-inputs">
+                    <input type="number" id="bidCount" min="3" max="15" value="3" placeholder="数量(3-15)">
+                    <input type="number" id="bidValue" min="1" max="6" value="2" placeholder="点数(1-6)">
+                </div>
+                <div style="text-align: center; color: #999; font-size: 0.9rem; margin: 0.5rem 0;">
+                    最少叫3个，最多叫15个
+                </div>
+                <button class="btn btn-secondary" onclick="makeBid()">确认叫注</button>
+                <button class="btn" style="background: #e0e0e0; color: #333;" onclick="hideBidPanel()">取消</button>
+            </div>
+
+            <div id="resultPanel"></div>
+        </div>
+    </div>
+
+    <script>
+        let peer = null;
+        let myPeerId = '';
+        let roomId = '';
+        let isHost = false;
+        let connections = {};
+        
+        let gameState = {
+            myName: '',
+            players: [],
+            playerStates: {},
+            currentPlayerIndex: 0,
+            currentBid: null,
+            myDice: [],
+            allDice: {},
+            gameActive: false,
+            canReroll: false,
+            hasRerolled: false
+        };
+
+        // 初始化 PeerJS
+        function initPeer() {
+            peer = new Peer({
+                config: {
+                    'iceServers': [
+                        { urls: 'stun:stun.l.google.com:19302' },
+                        { urls: 'stun:global.stun.twilio.com:3478' }
+                    ]
+                }
+            });
+
+            peer.on('open', (id) => {
+                myPeerId = id;
+                console.log('我的 Peer ID:', id);
+                updateConnectionStatus('connected');
+            });
+
+            peer.on('connection', (conn) => {
+                setupConnection(conn);
+            });
+
+            peer.on('error', (err) => {
+                console.error('Peer 错误:', err);
+                updateConnectionStatus('disconnected');
+                alert('连接错误: ' + err.message);
+            });
+        }
+
+        // 更新连接状态
+        function updateConnectionStatus(status) {
+            const statusEl = document.getElementById('connectionStatus');
+            statusEl.className = 'connection-status';
+            if (status === 'connected') {
+                statusEl.classList.add('status-connected');
+                statusEl.textContent = '✓ 已连接';
+            } else if (status === 'connecting') {
+                statusEl.classList.add('status-connecting');
+                statusEl.textContent = '连接中...';
+            } else {
+                statusEl.classList.add('status-disconnected');
+                statusEl.textContent = '✗ 未连接';
+            }
+        }
+
+        // 设置连接
+        function setupConnection(conn) {
+            connections[conn.peer] = conn;
+
+            conn.on('open', () => {
+                console.log('连接建立:', conn.peer);
+            });
+
+            conn.on('data', (data) => {
+                handleMessage(data, conn.peer);
+            });
+
+            conn.on('close', () => {
+                console.log('连接关闭:', conn.peer);
+                delete connections[conn.peer];
+                handlePlayerDisconnect(conn.peer);
+            });
+        }
+
+        // 广播消息
+        function broadcast(message) {
+            Object.values(connections).forEach(conn => {
+                if (conn.open) {
+                    conn.send(message);
+                }
+            });
+        }
+
+        // 发送消息给特定玩家
+        function sendTo(peerId, message) {
+            if (connections[peerId] && connections[peerId].open) {
+                connections[peerId].send(message);
+            }
+        }
+
+        // 处理消息
+        function handleMessage(data, fromPeer) {
+            console.log('收到消息:', data);
+            
+            switch(data.type) {
+                case 'playerJoin':
+                    handlePlayerJoin(data, fromPeer);
+                    break;
+                case 'playerList':
+                    gameState.players = data.players;
+                    gameState.playerStates = data.playerStates;
+                    updateLobbyUI();
+                    break;
+                case 'playerReady':
+                    gameState.playerStates[data.peerId].ready = data.ready;
+                    updateLobbyUI();
+                    break;
+                case 'gameStart':
+                    handleGameStart(data);
+                    break;
+                case 'bidMade':
+                    gameState.currentBid = data.bid;
+                    gameState.currentPlayerIndex = data.nextPlayerIndex;
+                    updateGameUI();
+                    break;
+                case 'challengeInitiated':
+                    handleChallenge(data);
+                    break;
+                case 'playerDisconnect':
+                    handlePlayerDisconnect(data.peerId);
+                    break;
+            }
+        }
+
+        // 创建房间
+        function createRoom() {
+            const playerName = document.getElementById('playerNameInput').value.trim();
+            if (!playerName) {
+                alert('请输入你的名字！');
+                return;
+            }
+
+            gameState.myName = playerName;
+            isHost = true;
+            roomId = generateRoomId();
+            
+            gameState.players = [{ name: playerName, peerId: myPeerId }];
+            gameState.playerStates[myPeerId] = { ready: false, name: playerName };
+
+            showScreen('lobbyScreen');
+            document.getElementById('roomCodeDisplay').textContent = roomId;
+            updateLobbyUI();
+        }
+
+        // 加入房间
+        function joinRoom() {
+            const playerName = document.getElementById('playerNameInput').value.trim();
+            const inputRoomId = document.getElementById('roomIdInput').value.trim().toUpperCase();
+            
+            if (!playerName || !inputRoomId) {
+                alert('请输入名字和房间号！');
+                return;
+            }
+
+            gameState.myName = playerName;
+            roomId = inputRoomId;
+            
+            // 连接到房主
+            const hostPeerId = roomId;
+            const conn = peer.connect(hostPeerId);
+            
+            setupConnection(conn);
+            
+            conn.on('open', () => {
+                conn.send({
+                    type: 'playerJoin',
+                    name: playerName,
+                    peerId: myPeerId
+                });
+                showScreen('lobbyScreen');
+                document.getElementById('roomCodeDisplay').textContent = roomId;
+            });
+
+            conn.on('error', (err) => {
+                alert('无法加入房间，请检查房间号是否正确！');
+            });
+        }
+
+        // 处理玩家加入
+        function handlePlayerJoin(data, fromPeer) {
+            if (isHost) {
+                // 房主添加新玩家
+                gameState.players.push({ name: data.name, peerId: data.peerId });
+                gameState.playerStates[data.peerId] = { ready: false, name: data.name };
+                
+                // 发送当前玩家列表给新玩家
+                sendTo(data.peerId, {
+                    type: 'playerList',
+                    players: gameState.players,
+                    playerStates: gameState.playerStates
+                });
+                
+                // 广播给所有其他玩家
+                broadcast({
+                    type: 'playerList',
+                    players: gameState.players,
+                    playerStates: gameState.playerStates
+                });
+                
+                updateLobbyUI();
+            }
+        }
+
+        // 切换准备状态
+        function toggleReady() {
+            const ready = !gameState.playerStates[myPeerId].ready;
+            gameState.playerStates[myPeerId].ready = ready;
+            
+            if (isHost) {
+                broadcast({
+                    type: 'playerReady',
+                    peerId: myPeerId,
+                    ready: ready
+                });
+            } else {
+                Object.values(connections).forEach(conn => {
+                    if (conn.open) {
+                        conn.send({
+                            type: 'playerReady',
+                            peerId: myPeerId,
+                            ready: ready
+                        });
+                    }
+                });
+            }
+            
+            updateLobbyUI();
+        }
+
+        // 开始游戏
+        function startGame() {
+            if (!isHost) return;
+            
+            // 所有玩家摇骰子
+            const allDice = {};
+            gameState.players.forEach(player => {
+                const dice = [];
+                for (let i = 0; i < 5; i++) {
+                    dice.push(Math.floor(Math.random() * 6) + 1);
+                }
+                allDice[player.peerId] = dice;
+            });
+            
+            gameState.allDice = allDice;
+            gameState.myDice = allDice[myPeerId];
+            gameState.currentBid = null;
+            gameState.currentPlayerIndex = 0;
+            gameState.gameActive = true;
+            gameState.hasRerolled = false;
+            
+            // 发送游戏开始消息
+            gameState.players.forEach(player => {
+                const message = {
+                    type: 'gameStart',
+                    dice: allDice[player.peerId],
+                    players: gameState.players,
+                    currentPlayerIndex: 0
+                };
+                
+                if (player.peerId === myPeerId) {
+                    handleGameStart(message);
+                } else {
+                    sendTo(player.peerId, message);
+                }
+            });
+        }
+
+        // 处理游戏开始
+        function handleGameStart(data) {
+            gameState.myDice = data.dice;
+            gameState.players = data.players;
+            gameState.currentPlayerIndex = data.currentPlayerIndex;
+            gameState.gameActive = true;
+            gameState.hasRerolled = false;
+            
+            showScreen('gameScreen');
+            displayMyDice();
+            updateGameUI();
+        }
+
+        // 生成房间号
+        function generateRoomId() {
+            return myPeerId.substr(0, 6).toUpperCase();
+        }
+
+        // 复制房间号
+        function copyRoomCode() {
+            navigator.clipboard.writeText(roomId);
+            alert('房间号已复制到剪贴板！');
+        }
+
+        // 更新大厅UI
+        function updateLobbyUI() {
+            document.getElementById('playerCount').textContent = gameState.players.length;
+            
+            const listEl = document.getElementById('lobbyPlayersList');
+            listEl.innerHTML = '';
+            
+            gameState.players.forEach(player => {
+                const state = gameState.playerStates[player.peerId];
+                const div = document.createElement('div');
+                div.className = `player-item ${state.ready ? 'ready' : ''}`;
+                div.innerHTML = `
+                    <span><strong>${player.name}</strong> ${player.peerId === myPeerId ? '(你)' : ''}</span>
+                    <span>${state.ready ? '✅ 已准备' : '⏳ 未准备'}</span>
+                `;
+                listEl.appendChild(div);
+            });
+            
+            const readyBtn = document.getElementById('readyBtn');
+            readyBtn.textContent = gameState.playerStates[myPeerId]?.ready ? '取消准备' : '准备';
+            
+            // 检查是否所有人都准备好
+            const allReady = gameState.players.length >= 2 && 
+                           gameState.players.every(p => gameState.playerStates[p.peerId].ready);
+            
+            document.getElementById('startGameBtn').style.display = 
+                (allReady && isHost) ? 'block' : 'none';
+        }
+
+        // 显示规则
+        function showRules() {
+            document.getElementById('menuScreen').classList.remove('active');
+            document.getElementById('rulesScreen').classList.add('active');
+        }
+
+        function hideRules() {
+            document.getElementById('rulesScreen').classList.remove('active');
+            document.getElementById('menuScreen').classList.add('active');
+        }
+
+        // 切换屏幕
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        // 渲染骰子
+        function renderDice(value) {
+            const dice = document.createElement('div');
+            dice.className = `dice ${value === 1 ? 'wild' : ''}`;
+            
+            const dotsConfig = {
+                1: ['d'],
+                2: ['a', 'g'],
+                3: ['a', 'd', 'g'],
+                4: ['a', 'b', 'f', 'g'],
+                5: ['a', 'b', 'd', 'f', 'g'],
+                6: ['a', 'b', 'c', 'e', 'f', 'g']
+            };
+
+            const face = document.createElement('div');
+            face.className = 'dice-face';
+            
+            const areas = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+            areas.forEach(area => {
+                const dot = document.createElement('div');
+                if (dotsConfig[value].includes(area)) {
+                    dot.className = 'dice-dot';
+                }
+                dot.style.gridArea = area;
+                face.appendChild(dot);
+            });
+
+            dice.appendChild(face);
+            
+            if (value === 1) {
+                const tag = document.createElement('div');
+                tag.className = 'wild-tag';
+                tag.textContent = '万能';
+                dice.appendChild(tag);
+            }
+
+            return dice;
+        }
+
+        // 检查是否是顺子
+        function isStraight(dice) {
+            const sorted = [...dice].sort((a, b) => a - b);
+            const str = sorted.join('');
+            return str === '12345' || str === '23456';
+        }
+
+        // 显示我的骰子
+        function displayMyDice() {
+            const container = document.getElementById('myDice');
+            container.innerHTML = '';
+            gameState.myDice.forEach(value => {
+                container.appendChild(renderDice(value));
+            });
+
+            if (isStraight(gameState.myDice) && !gameState.hasRerolled) {
+                gameState.canReroll = true;
+                showRerollNotice();
+            } else {
+                gameState.canReroll = false;
+                hideRerollNotice();
+            }
+        }
+
+        // 显示重摇提示
+        function showRerollNotice() {
+            const notice = document.getElementById('rerollNotice');
+            const sorted = [...gameState.myDice].sort((a, b) => a - b);
+            
+            notice.innerHTML = `
+                <div class="reroll-notice">
+                    <h3>🎉 恭喜！你摇到了顺子！</h3>
+                    <div><span class="straight-badge">${sorted.join(' - ')}</span></div>
+                    <p style="margin-top: 0.5rem;">你可以选择重新摇骰子，或者保持当前骰子继续游戏</p>
+                </div>
+            `;
+            
+            document.getElementById('rerollButton').style.display = 'block';
+            document.getElementById('gameControls').style.display = 'none';
+        }
+
+        // 隐藏重摇提示
+        function hideRerollNotice() {
+            document.getElementById('rerollNotice').innerHTML = '';
+            document.getElementById('rerollButton').style.display = 'none';
+        }
+
+        // 重新摇骰子
+        function rerollMyDice() {
+            const dice = [];
+            for (let i = 0; i < 5; i++) {
+                dice.push(Math.floor(Math.random() * 6) + 1);
+            }
+            gameState.myDice = dice;
+            gameState.hasRerolled = true;
+            gameState.canReroll = false;
+            
+            displayMyDice();
+            updateGameUI();
+            
+            const notice = document.getElementById('rerollNotice');
+            notice.innerHTML = '<div class="alert alert-success">✅ 已重新摇骰子！</div>';
+            setTimeout(() => { notice.innerHTML = ''; }, 2000);
+        }
+
+        // 保持骰子
+        function keepDice() {
+            gameState.canReroll = false;
+            hideRerollNotice();
+            updateGameUI();
+        }
+
+        // 更新游戏UI
+        function updateGameUI() {
+            const currentPlayer = gameState.players[gameState.currentPlayerIndex];
+            const isMyTurn = currentPlayer.peerId === myPeerId;
+
+            const indicator = document.getElementById('turnIndicator');
+            if (isMyTurn) {
+                indicator.className = 'turn-indicator my-turn';
+                indicator.textContent = '🎯 轮到你了！';
+            } else {
+                indicator.className = 'turn-indicator waiting-turn';
+                indicator.textContent = `等待 ${currentPlayer.name} 操作...`;
+            }
+
+            // 更新玩家列表
+            const listEl = document.getElementById('gamePlayersList');
+            listEl.innerHTML = '';
+            gameState.players.forEach((player, index) => {
+                const div = document.createElement('div');
+                div.className = `player-item ${index === gameState.currentPlayerIndex ? 'active' : ''}`;
+                div.innerHTML = `
+                    <span><strong>${player.name}</strong> ${player.peerId === myPeerId ? '(你)' : ''}</span>
+                    <span>${index === gameState.currentPlayerIndex ? '⏰ 行动中' : '⏳ 等待'}</span>
+                `;
+                listEl.appendChild(div);
+            });
+
+            // 更新当前叫注
+            const bidDisplay = document.getElementById('currentBidDisplay');
+            if (gameState.currentBid) {
+                bidDisplay.innerHTML = `
+                    <div class="current-bid">
+                        <div style="margin-bottom: 0.5rem;">当前叫注</div>
+                        <strong>${gameState.currentBid.playerName}</strong> 叫了 
+                        <strong>${gameState.currentBid.count}个${gameState.currentBid.value}</strong>
+                    </div>
+                `;
+            } else {
+                bidDisplay.innerHTML = '<div class="alert alert-info">还没有人叫注，第一位玩家必须至少叫3个</div>';
+            }
+
+            // 显示控制按钮
+            const controls = document.getElementById('gameControls');
+            if (isMyTurn && gameState.gameActive && !gameState.canReroll) {
+                controls.style.display = 'flex';
+                document.getElementById('challengeBtn').style.display = gameState.currentBid ? 'block' : 'none';
+            } else {
+                controls.style.display = 'none';
+            }
+        }
+
+        // 显示叫注面板
+        function showBidPanel() {
+            document.getElementById('bidPanel').style.display = 'block';
+            const currentBidInfo = document.getElementById('currentBidInfo');
+            
+            if (gameState.currentBid) {
+                document.getElementById('bidCount').value = gameState.currentBid.count;
+                document.getElementById('bidValue').value = gameState.currentBid.value;
+                currentBidInfo.innerHTML = `上一次叫注: <strong>${gameState.currentBid.count}个${gameState.currentBid.value}</strong>`;
+            } else {
+                document.getElementById('bidCount').value = 3;
+                document.getElementById('bidValue').value = 2;
+                currentBidInfo.innerHTML = '第一次叫注，至少叫<strong>3个</strong>';
+            }
+        }
+
+        function hideBidPanel() {
+            document.getElementById('bidPanel').style.display = 'none';
+        }
+
+        // 叫注
+        function makeBid() {
+            const count = parseInt(document.getElementById('bidCount').value);
+            const value = parseInt(document.getElementById('bidValue').value);
+
+            if (!count || !value || value < 1 || value > 6) {
+                alert('请输入有效的数量和点数（1-6）！');
+                return;
+            }
+
+            if (count < 3 || count > 15) {
+                alert('叫注数量必须在3-15之间！');
+                return;
+            }
+
+            if (!isValidBid(count, value)) {
+                alert('叫注必须比上一次更大！');
+                return;
+            }
+
+            const currentPlayer = gameState.players[gameState.currentPlayerIndex];
+            gameState.currentBid = { count, value, playerName: currentPlayer.name };
+            gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % gameState.players.length;
+            
+            broadcast({
+                type: 'bidMade',
+                bid: gameState.currentBid,
+                nextPlayerIndex: gameState.currentPlayerIndex
+            });
+
+            hideBidPanel();
+            updateGameUI();
+        }
+
+        // 验证叫注
+        function isValidBid(count, value) {
+            if (!gameState.currentBid) return count >= 3;
+            if (count > gameState.currentBid.count) return true;
+            if (count === gameState.currentBid.count && value > gameState.currentBid.value) return true;
+            return false;
+        }
+
+        // 挑战
+        function challenge() {
+            if (!gameState.currentBid) return;
+
+            gameState.gameActive = false;
+            
+            // 如果是房主，收集所有骰子并计算结果
+            if (isHost) {
+                // 请求所有玩家的骰子
+                // （简化版本：假设房主已知所有骰子）
+                calculateChallengeResult();
+            } else {
+                // 通知房主发起挑战
+                broadcast({
+                    type: 'challengeInitiated',
+                    challenger: myPeerId,
+                    challengerName: gameState.myName
+                });
+            }
+        }
+
+        // 计算挑战结果
+        function calculateChallengeResult() {
+            let actualCount = 0;
+            Object.values(gameState.allDice).forEach(dice => {
+                dice.forEach(die => {
+                    if (die === gameState.currentBid.value || die === 1) {
+                        actualCount++;
+                    }
+                });
+            });
+
+            const isBluff = actualCount < gameState.currentBid.count;
+            showResult(isBluff, actualCount);
+        }
+
+        // 显示结果
+        function showResult(isBluff, actualCount) {
+            const resultPanel = document.getElementById('resultPanel');
+            
+            let resultHTML = `
+                <div class="result-panel ${isBluff ? '' : 'loser'}">
+                    <h2 style="color: ${isBluff ? '#4caf50' : '#f44336'}; text-align: center; margin-bottom: 1.5rem;">
+                        ${isBluff ? '🎯 挑战成功！' : '❌ 挑战失败！'}
+                    </h2>
+                    <div class="alert ${isBluff ? 'alert-success' : 'alert-warning'}">
+                        叫注: ${gameState.currentBid.count}个${gameState.currentBid.value}<br>
+                        实际: ${actualCount}个（包含1的万能点）<br>
+                        ${isBluff ? '在吹牛！' : '说的是真话！'}
+                    </div>
+                    <h3 style="margin-top: 1.5rem; color: #333;">所有玩家的骰子：</h3>
+            `;
+
+            gameState.players.forEach(player => {
+                const dice = gameState.allDice[player.peerId] || [];
+                resultHTML += `
+                    <div style="margin: 1rem 0; padding: 1rem; background: #f8f9fa; border-radius: 10px;">
+                        <strong>${player.name}${player.peerId === myPeerId ? ' (你)' : ''}:</strong>
+                        <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap;">
+                `;
+                
+                dice.forEach(die => {
+                    const isMatch = die === gameState.currentBid.value || die === 1;
+                    resultHTML += `<span style="padding: 0.5rem 1rem; background: ${isMatch ? '#c8e6c9' : 'white'}; 
+                        border-radius: 8px; font-weight: bold; border: 2px solid ${isMatch ? '#4caf50' : '#e0e0e0'};">
+                        ${die}${die === 1 ? '⭐' : ''}
+                    </span>`;
+                });
+                
+                resultHTML += `</div></div>`;
+            });
+
+            resultHTML += `
+                    <button class="btn btn-primary" onclick="startNewRound()" style="margin-top: 1.5rem;">
+                        开始下一轮
+                    </button>
+                </div>
+            `;
+
+            resultPanel.innerHTML = resultHTML;
+        }
+
+        // 开始新一轮
+        function startNewRound() {
+            document.getElementById('resultPanel').innerHTML = '';
+            if (isHost) {
+                startGame();
+            }
+        }
+
+        // 处理玩家断开
+        function handlePlayerDisconnect(peerId) {
+            gameState.players = gameState.players.filter(p => p.peerId !== peerId);
+            delete gameState.playerStates[peerId];
+            updateLobbyUI();
+            
+            if (gameState.gameActive) {
+                alert('有玩家断开连接，游戏结束');
+                showScreen('lobbyScreen');
+            }
+        }
+
+        // 页面加载时初始化
+        window.onload = () => {
+            initPeer();
+        };
+    </script>
+</body>
+</html>
